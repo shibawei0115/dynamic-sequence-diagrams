@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Group L - Dynamic Sequence Diagrams v2</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f4f6f9; color: #1e293b; display: flex; flex-direction: column; height: 100vh; }
+    header {
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    header h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 600; }
+    select, button {
+      border-radius: 6px; padding: 6px 10px; font-size: 13px; border: none;
+    }
+    select { background: #1e293b; color: #f8fafc; border: 1px solid #475569; cursor: pointer; }
+    button { background: #2563eb; color: #fff; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.warn { background: #b45309; }
+    button.warn:hover { background: #92400e; }
+    .dirty-badge {
+      background: #f59e0b; color: #0f172a; font-size: 11px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px; display: none;
+    }
+    .status { margin-left: auto; font-size: 12px; color: #cbd5e1; max-width: 440px; text-align: right; }
+    .main { flex: 1; position: relative; overflow: auto; padding: 12px; }
+    svg {
+      background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05); user-select: none; display: block;
+    }
+    .lifeline-head { cursor: ew-resize; }
+    .lifeline-box { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.5; rx: 6; }
+    .lifeline-line { stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .msg-group { cursor: ns-resize; }
+    .msg-line { stroke: #0f172a; stroke-width: 1.8; }
+    .msg-hit { stroke: transparent; stroke-width: 12; }
+    .msg-label { font-size: 12px; fill: #0f172a; font-weight: 500; }
+    .frag-rect { fill-opacity: 0.07; stroke-width: 1.8; cursor: move; }
+    .frag-header-bg { fill: #ffffff; fill-opacity: 0.9; rx: 3; }
+    .frag-tag { font-size: 11px; font-weight: 700; cursor: pointer; }
+    .frag-list-hint { font-size: 11px; fill: #334155; cursor: pointer; text-decoration: underline; }
+    .resize-handle { fill: #2563eb; cursor: nwse-resize; }
+    .context-menu {
+      position: fixed; display: none; background: #fff; border: 1px solid #cbd5e1;
+      border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.14); z-index: 100; min-width: 200px;
+    }
+    .context-menu div { padding: 8px 12px; font-size: 13px; cursor: pointer; }
+    .context-menu div:hover { background: #eff6ff; color: #1d4ed8; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.45);
+      display: none; align-items: center; justify-content: center; z-index: 200;
+    }
+    .modal {
+      background: #fff; padding: 18px; border-radius: 8px; width: 350px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+    .modal h3 { margin: 0 0 8px; font-size: 15px; }
+    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; min-height: 28px; }
+    .chip {
+      background: #e2e8f0; padding: 3px 8px; border-radius: 999px; font-size: 12px;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .chip button { background: none; color: #dc2626; padding: 0; font-weight: bold; }
+    .row { display: flex; gap: 6px; }
+    .row input { flex: 1; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 5px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Group L 序列圖編輯器</h1>
+    <select id="presetSelect" onchange="switchPreset(this.value)" title="選擇內建測試範例">
+      <option value="case1_6obj">範例 1：6 物件排列最佳化（A,B,F 聚類）</option>
+      <option value="case2_sbc_nested">範例 2：SBC 巢狀 alt/par + ignore/consider</option>
+    </select>
+    <button onclick="saveToStorage()">儲存狀態</button>
+    <span class="dirty-badge" id="dirtyBadge">未儲存變更</span>
+    <button class="secondary" onclick="reloadCurrentPreset(false)">還原已存檔</button>
+    <button class="warn" onclick="recomputeInitialLayout()">重新自動排版</button>
+    <button class="secondary" onclick="exportJSON()">匯出 JSON</button>
+    <button class="secondary" onclick="document.getElementById('importFile').click()">匯入 JSON</button>
+    <input id="importFile" type="file" accept=".json" style="display:none" onchange="importJSON(event)" />
+    <div class="status" id="statusBar">準備就緒。</div>
+  </header>
+
+  <div class="main">
+    <svg id="canvas" width="1100" height="640">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#0f172a" />
+        </marker>
+      </defs>
+      <g id="layer-fragments"></g>
+      <g id="layer-lifelines"></g>
+      <g id="layer-messages"></g>
+      <rect id="draw-rect" x="0" y="0" width="0" height="0" fill="rgba(37,99,235,0.14)" stroke="#2563eb" stroke-dasharray="4 3" style="display:none; pointer-events:none;" />
+    </svg>
+  </div>
+
+  <div class="context-menu" id="contextMenu">
+    <div onclick="startDrawFragment('consider')">Create consider block</div>
+    <div onclick="startDrawFragment('ignore')">Create ignore block</div>
+  </div>
+
+  <div class="modal-backdrop" id="listModal">
+    <div class="modal">
+      <h3 id="modalTitle">編輯互動清單</h3>
+      <div id="modalSub" style="font-size:12px; color:#64748b;"></div>
+      <div class="chip-list" id="chipList"></div>
+      <div class="row">
+        <input id="newInteractionInput" placeholder="輸入互動名稱，例如 i1, i3, i7" onkeydown="if(event.key==='Enter') addInteractionChip()" />
+        <button onclick="addInteractionChip()">新增</button>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary" onclick="closeModal()">取消</button>
+        <button onclick="saveModalInteractions()">確認儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_PREFIX = "groupL_sd_v2_";
+
+    // 內建兩組測試範例
+    const PRESETS = {
+      case1_6obj: {
+        diagramId: "case1_6obj",
+        title: "6-Object Fragment Clustering Test",
+        layoutApplied: false,
+        lifelines: [
+          { id: "A", label: "Obj A", x: 100 },
+          { id: "B", label: "Obj B", x: 230 },
+          { id: "C", label: "Obj C", x: 360 },
+          { id: "D", label: "Obj D", x: 490 },
+          { id: "E", label: "Obj E", x: 620 },
+          { id: "F", label: "Obj F", x: 750 }
+        ],
+        messages: [
+          { id: "occ_1", interaction: "i1", label: "i1: initSync(A->F)", sender: "A", receiver: "F", y: 155, orderIndex: 0 },
+          { id: "occ_2", interaction: "i2", label: "i2: authStep(A->B)", sender: "A", receiver: "B", y: 215, orderIndex: 1 },
+          { id: "occ_3", interaction: "i3", label: "i3: commit(B->F)", sender: "B", receiver: "F", y: 275, orderIndex: 2 },
+          { id: "occ_4", interaction: "i4", label: "i4: localCheck(C->D)", sender: "C", receiver: "D", y: 345, orderIndex: 3 },
+          { id: "occ_5", interaction: "i5", label: "i5: logAudit(D->E)", sender: "D", receiver: "E", y: 405, orderIndex: 4 },
+          { id: "occ_6", interaction: "i1", label: "i1: ackSync(F->A)", sender: "F", receiver: "A", y: 465, orderIndex: 5 }
+        ],
+        strictConstraints: [
+          ["occ_1", "occ_2"],
+          ["occ_2", "occ_3"],
+          ["occ_3", "occ_6"],
+          ["occ_4", "occ_5"]
+        ],
+        fragments: [
+          {
+            id: "frag_abf_par",
+            type: "par",
+            origin: "generated",
+            x: 80, y: 120, width: 690, height: 185,
+            participants: ["A", "B", "F"],
+            messageIds: ["occ_1", "occ_2", "occ_3"],
+            parentId: null,
+            interactions: []
+          },
+          {
+            id: "frag_cde_opt",
+            type: "opt",
+            origin: "generated",
+            x: 340, y: 315, width: 310, height: 115,
+            participants: ["C", "D", "E"],
+            messageIds: ["occ_4", "occ_5"],
+            parentId: null,
+            interactions: []
+          }
+        ]
+      },
+      case2_sbc_nested: {
+        diagramId: "case2_sbc_nested",
+        title: "SBC Nested Alt & Ignore/Consider Demo",
+        layoutApplied: false,
+        lifelines: [
+          { id: "B1", label: "Client (B1)", x: 110 },
+          { id: "B2", label: "Server (B2)", x: 260 },
+          { id: "B3", label: "Cache (B3)", x: 410 },
+          { id: "B4", label: "Logger (B4)", x: 560 }
+        ],
+        messages: [
+          { id: "occ_11", interaction: "i11", label: "i11: f(IN:a)", sender: "B1", receiver: "B2", y: 145, orderIndex: 0 },
+          { id: "occ_14a", interaction: "i14", label: "i14: f(OUT:c)", sender: "B2", receiver: "B1", y: 200, orderIndex: 1 },
+          { id: "occ_21", interaction: "i21", label: "i21: queryCache()", sender: "B2", receiver: "B3", y: 265, orderIndex: 2 },
+          { id: "occ_31", interaction: "i31", label: "i31: writeTrace()", sender: "B2", receiver: "B4", y: 325, orderIndex: 3 },
+          { id: "occ_21b", interaction: "i21", label: "i21: hitCache()", sender: "B3", receiver: "B2", y: 385, orderIndex: 4 },
+          { id: "occ_14b", interaction: "i14", label: "i14: f(OUT:c)", sender: "B2", receiver: "B1", y: 445, orderIndex: 5 }
+        ],
+        strictConstraints: [
+          ["occ_11", "occ_14a"],
+          ["occ_14a", "occ_21"],
+          ["occ_21", "occ_31"],
+          ["occ_31", "occ_21b"],
+          ["occ_21b", "occ_14b"]
+        ],
+        fragments: [
+          {
+            id: "frag_outer_alt",
+            type: "alt",
+            origin: "generated",
+            x: 80, y: 112, width: 520, height: 360,
+            participants: ["B1", "B2", "B3", "B4"],
+            messageIds: ["occ_11", "occ_14a", "occ_21", "occ_31", "occ_21b", "occ_14b"],
+            parentId: null,
+            interactions: []
+          },
+          {
+            id: "frag_inner_ignore",
+            type: "ignore",
+            origin: "generated",
+            x: 230, y: 232, width: 355, height: 120,
+            participants: ["B2", "B3", "B4"],
+            messageIds: ["occ_21", "occ_31"],
+            parentId: "frag_outer_alt",
+            interactions: ["i31"]
+          },
+          {
+            id: "frag_inner_consider",
+            type: "consider",
+            origin: "generated",
+            x: 88, y: 356, width: 345, height: 108,
+            participants: ["B1", "B2", "B3"],
+            messageIds: ["occ_21b", "occ_14b"],
+            parentId: "frag_outer_alt",
+            interactions: ["i21", "i14"]
+          }
+        ]
+      }
+    };
+
+    let currentPresetKey = "case1_6obj";
+    let state = null;
+    let drawModeType = null;
+    let drawStart = null;
+    let dragInfo = null;
+    let editingFragmentId = null;
+    let tempInteractions = [];
+
+    function setDirty(isDirty) {
+      document.getElementById("dirtyBadge").style.display = isDirty ? "inline-block" : "none";
+    }
+
+    function setStatus(msg, isError = false) {
+      const el = document.getElementById("statusBar");
+      el.textContent = msg;
+      el.style.color = isError ? "#fca5a5" : "#cbd5e1";
+    }
+
+    // --- 1. 初始自動排版演算法（含巢狀/大區塊權重） ---
+    function computeOrderCost(orderIds, model) {
+      const pos = new Map();
+      orderIds.forEach((id, idx) => pos.set(id, idx));
+      const w1 = 2.0; // fragment 跨度寬度
+      const w2 = 1.0; // 訊息長度
+      const w3 = 4.5; // fragment 內包含無關 lifeline 懲罰
+
+      let cost = 0;
+      for (const m of model.messages) {
+        if (pos.has(m.sender) && pos.has(m.receiver)) {
+          cost += w2 * Math.abs(pos.get(m.sender) - pos.get(m.receiver));
+        }
+      }
+      for (const f of model.fragments) {
+        const idxs = (f.participants || []).filter(p => pos.has(p)).map(p => pos.get(p));
+        if (idxs.length >= 2) {
+          const minI = Math.min(...idxs);
+          const maxI = Math.max(...idxs);
+          const span = maxI - minI;
+          const unwantedCount = (span + 1) - idxs.length;
+          // 外層/包含較多訊息的 fragment 給予較高重要性係數
+          const importance = 1 + 0.15 * ((f.messageIds || []).length);
+          cost += importance * (w1 * span + w3 * unwantedCount);
+        }
+      }
+      return cost;
+    }
+
+    function permutations(arr) {
+      if (arr.length <= 1) return [arr.slice()];
+      const res = [];
+      for (let i = 0; i < arr.length; i++) {
+        const rest = permutations(arr.slice(0, i).concat(arr.slice(i + 1)));
+        for (const r of rest) res.push([arr[i], ...r]);
+      }
+      return res;
+    }
+
+    function syncFragmentsToLifelines(model) {
+      const lifeMap = new Map(model.lifelines.map(l => [l.id, l.x]));
+      for (const f of model.fragments) {
+        const xs = (f.participants || []).map(id => lifeMap.get(id)).filter(v => typeof v === "number");
+        if (xs.length > 0) {
+          const pad = f.parentId ? 28 : 38;
+          const minX = Math.min(...xs);
+          const maxX = Math.max(...xs);
+          f.x = Math.max(16, minX - pad);
+          f.width = Math.max(110, (maxX - minX) + pad * 2);
+        }
+      }
+    }
+
+    function optimizeLifelineOrder(model) {
+      const ids = model.lifelines.map(l => l.id);
+      let bestOrder = ids.slice();
+      let bestCost = computeOrderCost(bestOrder, model);
+
+      if (ids.length <= 7) {
+        for (const cand of permutations(ids)) {
+          const c = computeOrderCost(cand, model);
+          if (c < bestCost) {
+            bestCost = c;
+            bestOrder = cand;
+          }
+        }
+      } else {
+        let improved = true;
+        while (improved) {
+          improved = false;
+          for (let i = 0; i < bestOrder.length - 1; i++) {
+            const cand = bestOrder.slice();
+            [cand[i], cand[i + 1]] = [cand[i + 1], cand[i]];
+            const c = computeOrderCost(cand, model);
+            if (c < bestCost) {
+              bestCost = c;
+              bestOrder = cand;
+              improved = true;
+            }
+          }
+        }
+      }
+
+      const startX = 110;
+      const gapX = 140;
+      const mapObj = new Map(model.lifelines.map(l => [l.id, l]));
+      model.lifelines = bestOrder.map((id, idx) => ({
+        ...mapObj.get(id),
+        x: startX + idx * gapX
+      }));
+
+      // 依 orderIndex 排列初始 y 座標（保留頂部空間給 fragment 標題避免重疊）
+      const sortedMsgs = model.messages.slice().sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+      sortedMsgs.forEach((m, idx) => {
+        m.y = 155 + idx * 62;
+      });
+
+      syncFragmentsToLifelines(model);
+
+      // 依內部訊息計算初始 y 與 height（外層比內層留更多上下邊距）
+      const msgMap = new Map(model.messages.map(m => [m.id, m]));
+      for (const f of model.fragments) {
+        const ys = (f.messageIds || []).map(id => msgMap.get(id)?.y).filter(v => typeof v === "number");
+        if (ys.length > 0) {
+          const topPad = f.parentId ? 32 : 42;
+          const botPad = f.parentId ? 20 : 28;
+          f.y = Math.min(...ys) - topPad;
+          f.height = Math.max(54, (Math.max(...ys) - Math.min(...ys)) + topPad + botPad);
+        }
+      }
+      model.layoutApplied = true;
+      setStatus(`自動排版完成（排列：${bestOrder.join(" → ")}，Cost=${bestCost.toFixed(1)}）`);
+    }
+
+    // --- 2. 儲存、還原與範例切換 ---
+    function getStorageKey() {
+      return STORAGE_PREFIX + (state?.diagramId || currentPresetKey);
+    }
+
+    function saveToStorage() {
+      localStorage.setItem(getStorageKey(), JSON.stringify(state));
+      setDirty(false);
+      setStatus(`已儲存「${state.diagramId}」到 localStorage（重整後將直接還原此狀態）。`);
+    }
+
+    function switchPreset(key) {
+      currentPresetKey = key;
+      reloadCurrentPreset(false);
+    }
+
+    function reloadCurrentPreset(forceFreshLayout = false) {
+      const storageKey = STORAGE_PREFIX + currentPresetKey;
+      if (!forceFreshLayout) {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          try {
+            state = JSON.parse(raw);
+            setDirty(false);
+            setStatus(`已從 localStorage 還原「${state.diagramId}」（未重跑初始排版）。`);
+            render();
+            return;
+          } catch (e) {
+            console.warn("存檔解析失敗，改載入預設範例", e);
+          }
+        }
+      }
+      state = JSON.parse(JSON.stringify(PRESETS[currentPresetKey]));
+      optimizeLifelineOrder(state);
+      setDirty(false);
+      render();
+    }
+
+    function recomputeInitialLayout() {
+      optimizeLifelineOrder(state);
+      setDirty(true);
+      render();
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${state.diagramId || "sequence-diagram"}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus("已匯出 JSON 檔案。");
+    }
+
+    function importJSON(evt) {
+      const file = evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          state = parsed;
+          if (!state.layoutApplied) {
+            optimizeLifelineOrder(state);
+          }
+          setDirty(true);
+          render();
+          setStatus(`已匯入 ${file.name}（若要永久保留請按「儲存狀態」）。`);
+        } catch {
+          setStatus("JSON 格式錯誤，無法匯入。", true);
+        }
+      };
+      reader.readAsText(file);
+      evt.target.value = "";
+    }
+
+    // --- 3. 順序約束檢查 ---
+    function violatesStrictOrder(movedMsgId, candidateY) {
+      const msgMap = new Map(state.messages.map(m => [m.id, m]));
+      const getY = (id) => (id === movedMsgId ? candidateY : msgMap.get(id)?.y);
+      for (const [beforeId, afterId] of (state.strictConstraints || [])) {
+        const yBefore = getY(beforeId);
+        const yAfter = getY(afterId);
+        if (typeof yBefore === "number" && typeof yAfter === "number" && yBefore > yAfter) {
+          return `順序衝突：${beforeId} 必須在 ${afterId} 之前（已阻止越界拖拉）。`;
+        }
+      }
+      return null;
+    }
+
+    // --- 4. 渲染 SVG ---
+    function render() {
+      const fragLayer = document.getElementById("layer-fragments");
+      const lifeLayer = document.getElementById("layer-lifelines");
+      const msgLayer = document.getElementById("layer-messages");
+      fragLayer.innerHTML = "";
+      lifeLayer.innerHTML = "";
+      msgLayer.innerHTML = "";
+
+      const lifeMap = new Map(state.lifelines.map(l => [l.id, l]));
+      const maxLifeX = Math.max(920, ...state.lifelines.map(l => l.x + 180));
+      const maxMsgY = Math.max(560, ...state.messages.map(m => m.y + 120));
+      const svg = document.getElementById("canvas");
+      svg.setAttribute("width", maxLifeX);
+      svg.setAttribute("height", maxMsgY);
+
+      // 外層 Fragment 先畫、內層後畫，避免外框遮住內框互動
+      const orderedFrags = state.fragments.slice().sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0));
+
+      for (const f of orderedFrags) {
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        const color = f.type === "ignore" ? "#dc2626" : f.type === "consider" ? "#059669" : "#4f46e5";
+
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("x", f.x);
+        rect.setAttribute("y", f.y);
+        rect.setAttribute("width", f.width);
+        rect.setAttribute("height", f.height);
+        rect.setAttribute("stroke", color);
+        rect.setAttribute("fill", color);
+        rect.setAttribute("class", "frag-rect");
+        rect.addEventListener("mousedown", (e) => {
+          if (e.button !== 0 || drawModeType) return;
+          e.stopPropagation();
+          dragInfo = { kind: "frag-move", id: f.id, startX: e.clientX, startY: e.clientY, origX: f.x, origY: f.y };
+        });
+        g.appendChild(rect);
+
+        // 左上角白底標籤膠囊，避免與箭頭文字混淆
+        const isEditableList = (f.type === "ignore" || f.type === "consider");
+        const listStr = isEditableList
+          ? ((f.interactions && f.interactions.length) ? ` {${f.interactions.join(", ")}}` : " {點擊編輯清單}")
+          : "";
+        const labelFull = `[${f.type}]${listStr}`;
+
+        const badgeBg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        badgeBg.setAttribute("x", f.x + 4);
+        badgeBg.setAttribute("y", f.y + 3);
+        badgeBg.setAttribute("width", Math.min(f.width - 12, labelFull.length * 7.2 + 14));
+        badgeBg.setAttribute("height", 18);
+        badgeBg.setAttribute("class", "frag-header-bg");
+        if (isEditableList) {
+          badgeBg.style.cursor = "pointer";
+          badgeBg.addEventListener("click", (e) => { e.stopPropagation(); openInteractionModal(f.id); });
+        }
+        g.appendChild(badgeBg);
+
+        const tag = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        tag.setAttribute("x", f.x + 9);
+        tag.setAttribute("y", f.y + 15);
+        tag.setAttribute("fill", color);
+        tag.setAttribute("class", "frag-tag");
+        tag.textContent = `[${f.type}]`;
+        if (isEditableList) {
+          tag.addEventListener("click", (e) => { e.stopPropagation(); openInteractionModal(f.id); });
+        }
+        g.appendChild(tag);
+
+        if (isEditableList) {
+          const sub = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          sub.setAttribute("x", f.x + 14 + (`[${f.type}]`.length * 6.5));
+          sub.setAttribute("y", f.y + 15);
+          sub.setAttribute("class", "frag-list-hint");
+          sub.textContent = listStr.trim();
+          sub.addEventListener("click", (e) => { e.stopPropagation(); openInteractionModal(f.id); });
+          g.appendChild(sub);
+        }
+
+        // 右下角縮放控制點
+        const handle = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        handle.setAttribute("x", f.x + f.width - 10);
+        handle.setAttribute("y", f.y + f.height - 10);
+        handle.setAttribute("width", 10);
+        handle.setAttribute("height", 10);
+        handle.setAttribute("class", "resize-handle");
+        handle.addEventListener("mousedown", (e) => {
+          if (e.button !== 0 || drawModeType) return;
+          e.stopPropagation();
+          dragInfo = { kind: "frag-resize", id: f.id, startX: e.clientX, startY: e.clientY, origW: f.width, origH: f.height };
+        });
+        g.appendChild(handle);
+
+        fragLayer.appendChild(g);
+      }
+
+      // Lifelines（垂直延伸）
+      for (const l of state.lifelines) {
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", l.x);
+        line.setAttribute("y1", 72);
+        line.setAttribute("x2", l.x);
+        line.setAttribute("y2", maxMsgY - 20);
+        line.setAttribute("class", "lifeline-line");
+        g.appendChild(line);
+
+        const head = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        head.setAttribute("class", "lifeline-head");
+        const box = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        box.setAttribute("x", l.x - 45);
+        box.setAttribute("y", 34);
+        box.setAttribute("width", 90);
+        box.setAttribute("height", 38);
+        box.setAttribute("class", "lifeline-box");
+        head.appendChild(box);
+
+        const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        txt.setAttribute("x", l.x);
+        txt.setAttribute("y", 58);
+        txt.setAttribute("text-anchor", "middle");
+        txt.setAttribute("font-size", "13");
+        txt.setAttribute("font-weight", "600");
+        txt.textContent = l.label || l.id;
+        head.appendChild(txt);
+
+        head.addEventListener("mousedown", (e) => {
+          if (e.button !== 0 || drawModeType) return;
+          e.stopPropagation();
+          dragInfo = { kind: "lifeline", id: l.id, startX: e.clientX, origX: l.x };
+        });
+
+        g.appendChild(head);
+        lifeLayer.appendChild(g);
+      }
+
+      // Messages（普通箭頭）
+      for (const m of state.messages) {
+        const s = lifeMap.get(m.sender);
+        const r = lifeMap.get(m.receiver);
+        if (!s || !r) continue;
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("class", "msg-group");
+
+        const hit = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        hit.setAttribute("x1", s.x);
+        hit.setAttribute("y1", m.y);
+        hit.setAttribute("x2", r.x);
+        hit.setAttribute("y2", m.y);
+        hit.setAttribute("class", "msg-hit");
+        g.appendChild(hit);
+
+        const arrow = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        arrow.setAttribute("x1", s.x);
+        arrow.setAttribute("y1", m.y);
+        arrow.setAttribute("x2", r.x);
+        arrow.setAttribute("y2", m.y);
+        arrow.setAttribute("marker-end", "url(#arrow)");
+        arrow.setAttribute("class", "msg-line");
+        g.appendChild(arrow);
+
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", (s.x + r.x) / 2);
+        label.setAttribute("y", m.y - 7);
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("class", "msg-label");
+        label.textContent = m.label || `${m.interaction} (${m.id})`;
+        g.appendChild(label);
+
+        g.addEventListener("mousedown", (e) => {
+          if (e.button !== 0 || drawModeType) return;
+          e.stopPropagation();
+          dragInfo = { kind: "message", id: m.id, startY: e.clientY, origY: m.y };
+        });
+
+        msgLayer.appendChild(g);
+      }
+    }
+
+    // --- 5. 右鍵選單與框選建立 ignore / consider ---
+    const svgEl = document.getElementById("canvas");
+    const menuEl = document.getElementById("contextMenu");
+    const drawRectEl = document.getElementById("draw-rect");
+
+    svgEl.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (drawModeType) return;
+      menuEl.style.left = `${e.clientX}px`;
+      menuEl.style.top = `${e.clientY}px`;
+      menuEl.style.display = "block";
+    });
+
+    window.addEventListener("click", (e) => {
+      if (!menuEl.contains(e.target)) menuEl.style.display = "none";
+    });
+
+    function startDrawFragment(type) {
+      menuEl.style.display = "none";
+      drawModeType = type;
+      setStatus(`已進入「${type}」框選模式：請在畫布上按住左鍵拖拉出矩形後放開。`);
+    }
+
+    function toSvgCoords(clientX, clientY) {
+      const rect = svgEl.getBoundingClientRect();
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    svgEl.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || !drawModeType) return;
+      const pt = toSvgCoords(e.clientX, e.clientY);
+      drawStart = pt;
+      drawRectEl.setAttribute("x", pt.x);
+      drawRectEl.setAttribute("y", pt.y);
+      drawRectEl.setAttribute("width", 0);
+      drawRectEl.setAttribute("height", 0);
+      drawRectEl.style.display = "block";
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (drawModeType && drawStart) {
+        const pt = toSvgCoords(e.clientX, e.clientY);
+        const x = Math.min(drawStart.x, pt.x);
+        const y = Math.min(drawStart.y, pt.y);
+        const w = Math.abs(pt.x - drawStart.x);
+        const h = Math.abs(pt.y - drawStart.y);
+        drawRectEl.setAttribute("x", x);
+        drawRectEl.setAttribute("y", y);
+        drawRectEl.setAttribute("width", w);
+        drawRectEl.setAttribute("height", h);
+        return;
+      }
+
+      if (!dragInfo) return;
+      if (dragInfo.kind === "lifeline") {
+        const l = state.lifelines.find(item => item.id === dragInfo.id);
+        if (l) {
+          l.x = Math.max(60, dragInfo.origX + (e.clientX - dragInfo.startX));
+          // 自動連動調整包覆此 Lifeline 的 Fragment 寬度與水平位置
+          syncFragmentsToLifelines(state);
+          setDirty(true);
+          render();
+        }
+      } else if (dragInfo.kind === "message") {
+        const m = state.messages.find(item => item.id === dragInfo.id);
+        if (m) {
+          const nextY = Math.max(100, dragInfo.origY + (e.clientY - dragInfo.startY));
+          const conflict = violatesStrictOrder(m.id, nextY);
+          if (conflict) {
+            setStatus(conflict, true);
+          } else {
+            m.y = nextY;
+            setDirty(true);
+            setStatus(`調整訊息 ${m.id} 垂直位置 y=${Math.round(m.y)}。`);
+            render();
+          }
+        }
+      } else if (dragInfo.kind === "frag-move") {
+        const f = state.fragments.find(item => item.id === dragInfo.id);
+        if (f) {
+          f.x = Math.max(16, dragInfo.origX + (e.clientX - dragInfo.startX));
+          f.y = Math.max(82, dragInfo.origY + (e.clientY - dragInfo.startY));
+          setDirty(true);
+          render();
+        }
+      } else if (dragInfo.kind === "frag-resize") {
+        const f = state.fragments.find(item => item.id === dragInfo.id);
+        if (f) {
+          f.width = Math.max(90, dragInfo.origW + (e.clientX - dragInfo.startX));
+          f.height = Math.max(44, dragInfo.origH + (e.clientY - dragInfo.startY));
+          setDirty(true);
+          render();
+        }
+      }
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (drawModeType && drawStart) {
+        const pt = toSvgCoords(e.clientX, e.clientY);
+        const x = Math.min(drawStart.x, pt.x);
+        const y = Math.min(drawStart.y, pt.y);
+        const w = Math.abs(pt.x - drawStart.x);
+        const h = Math.abs(pt.y - drawStart.y);
+
+        drawRectEl.style.display = "none";
+        if (w >= 25 && h >= 25) {
+          const coveredLifelines = state.lifelines
+            .filter(l => l.x >= x && l.x <= x + w)
+            .map(l => l.id);
+
+          // 自動偵測垂直落在框內的訊息 occurrence 與其 interaction 名稱
+          const coveredMsgs = state.messages.filter(m => m.y >= y && m.y <= y + h);
+          const detectedOccIds = coveredMsgs.map(m => m.id);
+          const detectedInteractions = [...new Set(coveredMsgs.map(m => m.interaction))];
+
+          const newFrag = {
+            id: `frag_${Date.now()}`,
+            type: drawModeType,
+            origin: "user",
+            x: Math.round(x),
+            y: Math.round(y),
+            width: Math.round(w),
+            height: Math.round(h),
+            participants: coveredLifelines,
+            messageIds: detectedOccIds,
+            parentId: null,
+            interactions: detectedInteractions
+          };
+          state.fragments.push(newFrag);
+          setDirty(true);
+          setStatus(`已建立 ${drawModeType} 區塊（涵蓋物件：${coveredLifelines.join(", ") || "無"}；自動帶入互動：${detectedInteractions.join(", ") || "無"}）。`);
+          render();
+        } else {
+          setStatus("矩形太小，已取消建立。");
+        }
+        drawModeType = null;
+        drawStart = null;
+        return;
+      }
+      dragInfo = null;
+    });
+
+    // --- 6. 編輯 ignore / consider 互動清單 ---
+    function openInteractionModal(fragId) {
+      const f = state.fragments.find(item => item.id === fragId);
+      if (!f) return;
+      editingFragmentId = fragId;
+      tempInteractions = Array.isArray(f.interactions) ? f.interactions.slice() : [];
+      document.getElementById("modalTitle").textContent = `編輯 ${f.type} 區塊清單`;
+      document.getElementById("modalSub").textContent = `Fragment ID: ${f.id}（來源: ${f.origin || "generated"}）`;
+      document.getElementById("newInteractionInput").value = "";
+      renderChips();
+      document.getElementById("listModal").style.display = "flex";
+    }
+
+    function renderChips() {
+      const box = document.getElementById("chipList");
+      box.innerHTML = "";
+      tempInteractions.forEach((name, idx) => {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.innerHTML = `${name} <button title="移除" onclick="removeChip(${idx})">×</button>`;
+        box.appendChild(chip);
+      });
+    }
+
+    function addInteractionChip() {
+      const inp = document.getElementById("newInteractionInput");
+      const val = inp.value.trim();
+      if (!val) return;
+      if (!tempInteractions.includes(val)) tempInteractions.push(val);
+      inp.value = "";
+      renderChips();
+    }
+
+    function removeChip(idx) {
+      tempInteractions.splice(idx, 1);
+      renderChips();
+    }
+
+    function closeModal() {
+      editingFragmentId = null;
+      document.getElementById("listModal").style.display = "none";
+    }
+
+    function saveModalInteractions() {
+      const f = state.fragments.find(item => item.id === editingFragmentId);
+      if (f) {
+        f.interactions = tempInteractions.slice();
+        setDirty(true);
+        setStatus(`已更新 ${f.id}（${f.type}）的互動清單：[${f.interactions.join(", ")}]。`);
+        render();
+      }
+      closeModal();
+    }
+
+    // 啟動預設載入範例 1
+    reloadCurrentPreset(false);
+  </script>
+</body>
+</html>
