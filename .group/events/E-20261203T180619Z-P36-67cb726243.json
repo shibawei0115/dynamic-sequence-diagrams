@@ -1,0 +1,18 @@
+{
+  "protocol_version": "0.1",
+  "event_id": "E-20261203T180619Z-P36-67cb726243",
+  "event_type": "review",
+  "group_id": "G01",
+  "person_id": "P36",
+  "created_at": "2026-12-03T18:06:19.306687Z",
+  "related_events": [
+    "E-20261203T121037Z-P36-d6edbb9550"
+  ],
+  "change_id": "C-P36-3128f517bb",
+  "verdict": "accept",
+  "summary": "Browser-based sequence diagram layout, fragment editing, and JSON persistence prototype aligns with assignment specification.",
+  "issues": [],
+  "tests_run": [],
+  "inspected_commit": "8c5c197ae2d7186981a3b592b05430e4073e69d0",
+  "evidence": []
+}
