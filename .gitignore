@@ -1,2 +1,5 @@
+﻿__pycache__/
+*.pyc
+diagram_state.json
 __pycache__/
 *.pyc
