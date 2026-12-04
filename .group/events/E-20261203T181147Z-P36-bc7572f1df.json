@@ -1,0 +1,29 @@
+{
+  "protocol_version": "0.1",
+  "event_id": "E-20261203T181147Z-P36-bc7572f1df",
+  "event_type": "final_candidate",
+  "group_id": "G01",
+  "person_id": "P36",
+  "created_at": "2026-12-03T18:11:47.042741Z",
+  "related_events": [
+    "E-20261203T181141Z-P36-5d98be0f68"
+  ],
+  "canonical_commit": "067be39fc8c557da56ea2bf2d0dca3b79c3e22d9",
+  "candidate_report_path": ".group/final/candidate.md",
+  "test_evidence": [
+    "E-20261203T181141Z-P36-5d98be0f68"
+  ],
+  "known_issues": [
+    "Semantic filtering for ignore/consider fragments and full UML arrow/activation rendering are out of scope for this prototype."
+  ],
+  "report_sha256": "d2a7601029629b76457dae9b8eba39324c908f3349406e0a281056752a16ceb0",
+  "dispositions": {
+    "C-Wei-e0b3002330": "Superseded by browser-based layout prototype aligned with assignment specification",
+    "C-Wei-ae0edc619a": "Desktop tkinter prototype differs from browser-based specification; superseded by C-P36-3128f517bb",
+    "C-P36-1a066401ef": "Superseded by later published revision C-P36-3128f517bb"
+  },
+  "human_evidence": [
+    "Opened index.html in browser and ran unittest suite (exit code 0)."
+  ],
+  "evidence_mode": "real"
+}

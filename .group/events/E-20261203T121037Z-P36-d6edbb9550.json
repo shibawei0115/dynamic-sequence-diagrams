@@ -1,0 +1,52 @@
+{
+  "protocol_version": "0.1",
+  "event_id": "E-20261203T121037Z-P36-d6edbb9550",
+  "event_type": "change_published",
+  "group_id": "G01",
+  "person_id": "P36",
+  "created_at": "2026-12-03T12:10:37.068029Z",
+  "related_events": [],
+  "change_id": "C-P36-3128f517bb",
+  "branch": "people/P36/layout",
+  "commit": "8c5c197ae2d7186981a3b592b05430e4073e69d0",
+  "summary": "新增 Group L 瀏覽器端序列圖自動排版、片段編輯與 JSON 匯入匯出原型（index.html、sample_diagram.json 與規格書）",
+  "base_commit": "2f1a6d493800ce767d33e3c48248f3c95fe1439e",
+  "files_changed": [
+    ".gitignore",
+    "group_l_assignment_specification.md",
+    "index.html",
+    "sample_diagram.json",
+    "tests/test_prototype.py"
+  ],
+  "interface_changes": [],
+  "tests_run": [
+    "[\"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python315\\\\python.exe\", \"-m\", \"unittest\", \"discover\", \"-s\", \"tests\", \"-v\"]"
+  ],
+  "known_issues": [],
+  "proposed_for_integration": true,
+  "validation": {
+    "automated_result": "pass",
+    "results": [
+      {
+        "argv": [
+          "C:\\Users\\user\\AppData\\Local\\Programs\\Python\\Python315\\python.exe",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ],
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": "test_files_and_sample_json (test_prototype.TestBrowserPrototype.test_files_and_sample_json) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nOK\n",
+        "counts": [
+          1,
+          0,
+          0
+        ],
+        "evidence_state": "pass"
+      }
+    ]
+  }
+}

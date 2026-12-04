@@ -1,0 +1,82 @@
+{
+  "diagramId": "sd_sbc_demo_01",
+  "title": "Order & Payment Dynamic Sequence",
+  "layoutApplied": true,
+  "lifelines": [
+    { "id": "A", "label": "Client", "x": 120 },
+    { "id": "B", "label": "Gateway", "x": 280 },
+    { "id": "C", "label": "Auth", "x": 440 },
+    { "id": "D", "label": "Billing", "x": 600 }
+  ],
+  "messages": [
+    {
+      "id": "occ_1",
+      "interaction": "i1",
+      "label": "i1: submitOrder()",
+      "sender": "A",
+      "receiver": "B",
+      "y": 140,
+      "orderIndex": 0
+    },
+    {
+      "id": "occ_2",
+      "interaction": "i2",
+      "label": "i2: verifyToken()",
+      "sender": "B",
+      "receiver": "C",
+      "y": 195,
+      "orderIndex": 1
+    },
+    {
+      "id": "occ_3",
+      "interaction": "i3",
+      "label": "i3: charge()",
+      "sender": "B",
+      "receiver": "D",
+      "y": 250,
+      "orderIndex": 2
+    },
+    {
+      "id": "occ_4",
+      "interaction": "i1",
+      "label": "i1: confirmOrder()",
+      "sender": "B",
+      "receiver": "A",
+      "y": 315,
+      "orderIndex": 3
+    }
+  ],
+  "strictConstraints": [
+    ["occ_1", "occ_2"],
+    ["occ_2", "occ_3"],
+    ["occ_3", "occ_4"]
+  ],
+  "fragments": [
+    {
+      "id": "frag_1",
+      "type": "alt",
+      "origin": "generated",
+      "x": 90,
+      "y": 115,
+      "width": 540,
+      "height": 230,
+      "participants": ["A", "B", "C", "D"],
+      "messageIds": ["occ_1", "occ_2", "occ_3", "occ_4"],
+      "parentId": null,
+      "interactions": []
+    },
+    {
+      "id": "frag_ign_1",
+      "type": "ignore",
+      "origin": "generated",
+      "x": 250,
+      "y": 155,
+      "width": 380,
+      "height": 105,
+      "participants": ["B", "C", "D"],
+      "messageIds": ["occ_2", "occ_3"],
+      "parentId": "frag_1",
+      "interactions": ["i3"]
+    }
+  ]
+}
